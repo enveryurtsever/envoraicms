@@ -17,6 +17,7 @@ tsconfig.tsbuildinfo
 
 # Private release runbook for the AI assistant — local only, not shipped
 /update.md
+.claude/
 
 # User-generated uploads — never commit. Shipped defaults
 # (Upload/default-cover.jpg, Upload/favicon/, admin-logo.png) stay tracked.

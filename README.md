@@ -1,19 +1,46 @@
-# Envoraicms
+# Envoraicms — Open-Source AI CMS & Automated News Publishing Platform
 
-> A modern, AI-assisted open-source CMS for content and news publishing. Next.js 15 + PostgreSQL.
+<p align="center">
+  <strong>Self-hosted, AI-powered open-source CMS and WordPress alternative built with Next.js 15 and PostgreSQL.</strong><br/>
+  Automate trend discovery, source-verified AI article writing, cover image generation, NewsArticle JSON-LD SEO, Google News sitemaps, and instant Google Search Console indexing.
+</p>
 
-WordPress-style install: enter DB credentials, finish the `/install` wizard. The rest happens in the admin panel — no code edits, no config files to hunt down.
+<p align="center">
+  <img src="https://img.shields.io/github/v/release/enveryurtsever/envoraicms?label=release&color=0ea5e9" alt="Latest Release" />
+  <img src="https://img.shields.io/github/license/enveryurtsever/envoraicms?color=22c55e" alt="GPL-3.0 License" />
+  <img src="https://img.shields.io/badge/Next.js-15-000000?logo=next.js&logoColor=white" alt="Next.js 15" />
+  <img src="https://img.shields.io/badge/PostgreSQL-14%2B-336791?logo=postgresql&logoColor=white" alt="PostgreSQL" />
+  <img src="https://img.shields.io/badge/AI-Gemini%20%7C%20OpenAI%20%7C%20Claude%20%7C%20fal.ai-6366f1" alt="AI Providers" />
+</p>
 
-**Status:** Active development. Production-tested but APIs may shift before 1.0.
-**Live example:** [techawave.com](https://techawave.com)  / [vitenhelse.com](https://vitenhelse.com)
+WordPress-style install: enter your PostgreSQL credentials and finish the `/install` wizard. Everything else — AI providers, themes, brand colors, cron jobs, prompts, Google Kit, and one-click updates — happens in the `/admin` panel with no code edits.
+
+**Status:** Active development, production-tested (`v1.5.7+`).
+**Live examples:** [techawave.com](https://techawave.com) · [vitenhelse.com](https://vitenhelse.com)
 
 ---
 
-## What it does
+## What It Does
 
-Once a cron job is configured, Envoraicms finds trending topics (via SerpAPI Google Trends or NewsNow), turns them into article ideas with a meta-AI, writes 700–1000 word HTML bodies with a content-AI (Gemini / OpenAI / Anthropic — pick per role), optionally generates cover images via fal.ai, publishes them with SEO JSON-LD, and pings Google Search Console — fully automated, no human in the loop.
+Once a cron job is configured, **Envoraicms** runs a complete **AI news & content publishing pipeline** end-to-end:
 
-Every step is observable in `/admin/drafts`, `/admin/cronjobs`, `/admin/indexing`, `/admin/logs` and overridable per cron job: trend window, ideation batch size, publish staggering, per-category quotas, prompt templates.
+```mermaid
+flowchart LR
+    A[SerpAPI Google Trends /<br/>NewsNow / NewsAPI.ai] --> B[Meta-AI Ideation &<br/>Category Router]
+    B --> C[Content-AI Writer<br/>Gemini / OpenAI / Claude]
+    C --> D[Source Verification &<br/>Quality Check]
+    D --> E[Cover Image<br/>fal.ai / Passthrough]
+    E --> F[Publish with SEO<br/>JSON-LD, Sitemap, RSS, llms.txt]
+    F --> G[Google Search Console<br/>Indexing API Ping]
+```
+
+Every step is observable in `/admin/drafts`, `/admin/cronjobs`, `/admin/indexing`, and `/admin/logs`, and overridable per cron job: trend window, ideation batch size, publish staggering, per-category quotas, and custom prompt templates.
+
+### Ideal For
+
+- **Automated News & Niche Media Sites**: Self-hosted AI autoblogging with source-checked articles, Google News sitemaps, and per-category RSS feeds.
+- **Self-Hosted WordPress Alternative**: Fast Next.js 15 + PostgreSQL publishing stack with one-click themes, built-in IP rate limiting, and in-app updates with auto-rollback.
+- **Multi-Language SEO Publishing**: Site-wide language and target country settings drive `<html lang>`, OpenGraph locales, `NewsArticle` JSON-LD, `llms.txt`, and AI content generation.
 
 ## Requirements
 

@@ -1,6 +1,32 @@
 {
   "name": "envoraicms-web",
   "version": "1.5.7",
+  "description": "Open-source, self-hosted AI CMS and automated news publishing platform built with Next.js 15 and PostgreSQL. WordPress alternative with Gemini, OpenAI, Claude, fal.ai, SEO JSON-LD, and Google Indexing API.",
+  "homepage": "https://github.com/enveryurtsever/envoraicms",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/enveryurtsever/envoraicms.git"
+  },
+  "license": "GPL-3.0-or-later",
+  "keywords": [
+    "cms",
+    "ai-cms",
+    "nextjs",
+    "nextjs15",
+    "postgresql",
+    "self-hosted",
+    "open-source",
+    "wordpress-alternative",
+    "news-cms",
+    "autoblogging",
+    "ai-content-generator",
+    "seo",
+    "google-indexing-api",
+    "gemini-ai",
+    "openai",
+    "anthropic-claude",
+    "fal-ai"
+  ],
   "private": true,
   "scripts": {
     "dev": "next dev",
