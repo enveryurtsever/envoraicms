@@ -15,8 +15,31 @@ const COOKIE_NAME = "envoraicms_admin";
 
 const SITE_ORIGIN = process.env.SITE_URL ? stripWww(process.env.SITE_URL) : null;
 
+// Known root-level routes that contain a dot in their path. Any other
+// root-level file-like request (e.g. /apple-touch-icon.png, /wp-login.php)
+// cannot match a category slug; returning a fast 404 here keeps bots and
+// browsers from triggering full React SSR + DB queries via /[category].
+const ALLOWED_DOT_ROUTES = new Set([
+  "/robots.txt",
+  "/sitemap.xml",
+  "/rss.xml",
+  "/ads.txt",
+  "/llms.txt",
+  "/favicon.ico",
+]);
+
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
+
+  if (
+    !ALLOWED_DOT_ROUTES.has(pathname) &&
+    /^\/[^/]+\.[a-z0-9]{1,8}$/i.test(pathname)
+  ) {
+    return new NextResponse(null, {
+      status: 404,
+      headers: { "Cache-Control": "public, max-age=3600" },
+    });
+  }
 
   const isAdmin = pathname.startsWith("/admin");
   const isLogin = pathname === "/admin/login" || pathname.startsWith("/admin/login/");

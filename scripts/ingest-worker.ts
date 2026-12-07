@@ -10,76 +10,89 @@
  *   npm run ingest:worker
  */
 import dotenv from "dotenv";
+
+// Load env BEFORE importing DB/ingest modules (static ESM imports are hoisted
+// above top-level code, which would otherwise initialize lib/db before dotenv).
 dotenv.config({ path: ".env.local" });
 dotenv.config({ path: ".env", override: false });
-
-import { sql } from "../lib/db";
-import {
-  activateScheduledArticles,
-  drainPendingArticleQueues,
-} from "../lib/ingest/activator";
-import { runDueCronJobs } from "../lib/ingest/run-due-jobs";
 
 const TICK_INTERVAL_MS = 60_000;
 const INITIAL_DELAY_MS = 5_000;
 
-let shuttingDown = false;
-let running = false;
-let timer: NodeJS.Timeout | null = null;
+async function main(): Promise<void> {
+  const [
+    { sql },
+    { activateScheduledArticles, drainPendingArticleQueues },
+    { runDueCronJobs },
+  ] = await Promise.all([
+    import("../lib/db"),
+    import("../lib/ingest/activator"),
+    import("../lib/ingest/run-due-jobs"),
+  ]);
 
-async function tick(): Promise<void> {
-  if (shuttingDown || running) return;
-  running = true;
-  try {
+  let shuttingDown = false;
+  let running = false;
+  let timer: NodeJS.Timeout | null = null;
+
+  async function tick(): Promise<void> {
+    if (shuttingDown || running) return;
+    running = true;
     try {
-      await activateScheduledArticles();
-    } catch (e) {
-      console.error("[ingest-worker] activator failed:", e);
-    }
+      try {
+        await activateScheduledArticles();
+      } catch (e) {
+        console.error("[ingest-worker] activator failed:", e);
+      }
 
-    if (shuttingDown) return;
+      if (shuttingDown) return;
 
-    try {
-      await drainPendingArticleQueues();
-    } catch (e) {
-      console.error("[ingest-worker] drain failed:", e);
-    }
+      try {
+        await drainPendingArticleQueues();
+      } catch (e) {
+        console.error("[ingest-worker] drain failed:", e);
+      }
 
-    if (shuttingDown) return;
+      if (shuttingDown) return;
 
-    try {
-      await runDueCronJobs();
-    } catch (e) {
-      console.error("[ingest-worker] runDueCronJobs failed:", e);
-    }
-  } finally {
-    running = false;
-    if (!shuttingDown) {
-      timer = setTimeout(() => void tick(), TICK_INTERVAL_MS);
+      try {
+        await runDueCronJobs();
+      } catch (e) {
+        console.error("[ingest-worker] runDueCronJobs failed:", e);
+      }
+    } finally {
+      running = false;
+      if (!shuttingDown) {
+        timer = setTimeout(() => void tick(), TICK_INTERVAL_MS);
+      }
     }
   }
-}
 
-function shutdown(signal: string): void {
-  if (shuttingDown) return;
-  shuttingDown = true;
-  console.log(`[ingest-worker] received ${signal}, shutting down...`);
-  if (timer) {
-    clearTimeout(timer);
-    timer = null;
-  }
-  const wait = () => {
-    if (running) {
-      setTimeout(wait, 250);
-      return;
+  function shutdown(signal: string): void {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`[ingest-worker] received ${signal}, shutting down...`);
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
     }
-    void sql.end({ timeout: 5 }).finally(() => process.exit(0));
-  };
-  wait();
+    const wait = () => {
+      if (running) {
+        setTimeout(wait, 250);
+        return;
+      }
+      void sql.end({ timeout: 5 }).finally(() => process.exit(0));
+    };
+    wait();
+  }
+
+  process.on("SIGINT", () => shutdown("SIGINT"));
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+
+  console.log(`[ingest-worker] started (tick every ${TICK_INTERVAL_MS / 1000}s)`);
+  timer = setTimeout(() => void tick(), INITIAL_DELAY_MS);
 }
 
-process.on("SIGINT", () => shutdown("SIGINT"));
-process.on("SIGTERM", () => shutdown("SIGTERM"));
-
-console.log(`[ingest-worker] started (tick every ${TICK_INTERVAL_MS / 1000}s)`);
-timer = setTimeout(() => void tick(), INITIAL_DELAY_MS);
+main().catch((err) => {
+  console.error("[ingest-worker][fatal]", err);
+  process.exit(1);
+});
