@@ -1,13 +1,13 @@
 import "server-only";
 import { stripWww } from "@/lib/site-url";
 import { cache } from "react";
-import { unstable_cache } from "next/cache";
+import { safeUnstableCache } from "@/lib/cache";
 import { sql } from "@/lib/db";
 import type { Settings, SocialLink } from "@/lib/types";
 
 type Row = Omit<Settings, "SocialLinks"> & { SocialLinks: SocialLink[] | string | null };
 
-const load = unstable_cache(
+const load = safeUnstableCache(
   async (): Promise<Settings | null> => {
     const rows = await sql<Row[]>`
       SELECT "SettingsID",

@@ -71,12 +71,35 @@ module.exports = {
       env: {
         NODE_ENV: "production",
         PORT: String(port),
+        // Automation runs in the dedicated single-instance `${name}-ingest`
+        // worker below so heavy ingest/sharp/AI work never blocks HTTP/SSR
+        // workers or duplicates across cluster instances.
+        SCHEDULER_DISABLED: "1",
         // Forward into the child so update-job.ts can recover the right
         // PM2 process name during an in-app reload.
         PM2_APP_NAME: name,
       },
       error_file: `/var/log/pm2/${name}-err.log`,
       out_file: `/var/log/pm2/${name}-out.log`,
+      merge_logs: true,
+      time: true,
+    },
+    {
+      name: `${name}-ingest`,
+      cwd: process.cwd(),
+      script: "node_modules/tsx/dist/cli.mjs",
+      args: "scripts/ingest-worker.ts",
+      instances: 1,
+      exec_mode: "fork",
+      max_memory_restart: "512M",
+      kill_timeout: 15000,
+      env: {
+        NODE_ENV: "production",
+        NODE_OPTIONS: "--conditions=react-server",
+        PM2_APP_NAME: `${name}-ingest`,
+      },
+      error_file: `/var/log/pm2/${name}-ingest-err.log`,
+      out_file: `/var/log/pm2/${name}-ingest-out.log`,
       merge_logs: true,
       time: true,
     },

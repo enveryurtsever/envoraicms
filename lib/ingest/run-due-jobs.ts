@@ -5,7 +5,7 @@ import {
   startIngestRun,
   finishIngestRun,
 } from "@/lib/ingest/db";
-import { listDueCronJobs, markCronRun } from "@/lib/queries/cronjobs";
+import { claimDueCronJob, listDueCronJobs, markCronRun } from "@/lib/queries/cronjobs";
 import { runPipeline } from "@/lib/ingest/pipeline";
 import { runNewsNowJob } from "@/lib/ingest/pipeline-newsnow";
 import { runArticleJobTick } from "@/lib/ingest/pipeline-article";
@@ -144,13 +144,28 @@ export async function runOneCronJob(job: CronJob): Promise<void> {
 }
 
 /** Run every cron job whose NextRunAt has elapsed. Used by both the standalone
- *  script (scripts/ingest-runner.ts) and the in-process scheduler. */
+ *  worker/runner and the in-process scheduler. Each job's NextRunAt is claimed
+ *  atomically BEFORE execution so PgBouncer transaction pooling, multi-worker
+ *  deploys, or mid-job restarts cannot cause duplicate runs or crash-loops. */
 export async function runDueCronJobs(): Promise<{ count: number }> {
-  const jobs = await listDueCronJobs();
+  const now = new Date();
+  const jobs = await listDueCronJobs(now);
   if (jobs.length === 0) return { count: 0 };
   console.log(`[runner] due jobs: ${jobs.length}`);
+  let ran = 0;
   for (const job of jobs) {
+    let next: Date | null = null;
+    try {
+      next = nextRun(job.FrequencyCron, now);
+    } catch (e) {
+      console.error(`[runner] #${job.CronID} ${job.JobName} bad cron expression:`, e);
+      // Push 10 minutes out so a malformed cron doesn't hot-loop every tick.
+      next = new Date(now.getTime() + 10 * 60_000);
+    }
+    const claimed = await claimDueCronJob(job.CronID, next, now);
+    if (!claimed) continue;
     await runOneCronJob(job);
+    ran += 1;
   }
-  return { count: jobs.length };
+  return { count: ran };
 }

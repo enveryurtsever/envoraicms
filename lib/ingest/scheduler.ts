@@ -26,6 +26,12 @@ export function startScheduler(): void {
     console.log("[scheduler] disabled via SCHEDULER_DISABLED=1");
     return;
   }
+  // Under PM2 cluster mode, only worker 0 may run the in-process scheduler
+  // if SCHEDULER_DISABLED is not set. This avoids duplicate ticks and avoids
+  // relying solely on session-level advisory locks behind PgBouncer.
+  if (process.env.NODE_APP_INSTANCE && process.env.NODE_APP_INSTANCE !== "0") {
+    return;
+  }
   // The Next.js dev server reuses the same Node process across HMR; without
   // this guard, each rebuild stacks another setInterval.
   if (global.__envoraSchedulerStarted) return;

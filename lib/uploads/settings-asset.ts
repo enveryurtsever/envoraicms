@@ -1,7 +1,7 @@
 import "server-only";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import sharp from "sharp";
+import sharp from "@/lib/sharp";
 
 const UPLOAD_DIR = join(process.cwd(), "public", "Upload");
 
@@ -17,9 +17,9 @@ type Preset = {
 // fallbacks even when the source is a transparent PNG. Other assets convert to
 // WebP for a smaller payload.
 const PRESETS: Record<string, Preset> = {
-  logo:    { maxWidth: 600,  quality: 90, effort: 6, format: "webp" },
-  cover:   { maxWidth: 1600, quality: 82, effort: 6, format: "webp" },
-  favicon: { maxWidth: 256, maxHeight: 256, quality: 92, effort: 6, format: "png" },
+  logo:    { maxWidth: 600,  quality: 90, effort: 3, format: "webp" },
+  cover:   { maxWidth: 1600, quality: 82, effort: 3, format: "webp" },
+  favicon: { maxWidth: 256, maxHeight: 256, quality: 92, effort: 3, format: "png" },
 };
 
 export type AssetKind = keyof typeof PRESETS;
@@ -126,13 +126,13 @@ export async function saveMediaAsset(
   const fullBuf = await base
     .clone()
     .resize({ width: preset.maxWidth, withoutEnlargement: true })
-    .webp({ quality: preset.quality, effort: 6 })
+    .webp({ quality: preset.quality, effort: 3 })
     .toBuffer();
 
   const thumbBuf = await base
     .clone()
     .resize({ width: 600, withoutEnlargement: true })
-    .webp({ quality: 78, effort: 6 })
+    .webp({ quality: 78, effort: 3 })
     .toBuffer();
 
   await writeFile(join(dir, filename), fullBuf);

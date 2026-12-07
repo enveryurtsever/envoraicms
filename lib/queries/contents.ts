@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { unstable_cache } from "next/cache";
+import DOMPurify from "isomorphic-dompurify";
 import { sql } from "@/lib/db";
 import type { Content, ContentListItem } from "@/lib/types";
 
@@ -237,7 +238,13 @@ export const getContentBySlug = cache(
             AND c."PublishDate" <= NOW()
           LIMIT 1
         `;
-        return rows[0] ?? null;
+        const row = rows[0] ?? null;
+        if (row?.ContentDetail) {
+          row.ContentDetail = DOMPurify.sanitize(row.ContentDetail, {
+            USE_PROFILES: { html: true },
+          });
+        }
+        return row;
       },
       ["content:slug", slug],
       { revalidate: 600, tags: ["contents", "authors", `content:slug:${slug}`] }
@@ -334,9 +341,9 @@ export type SitemapContent = {
   ContentTitle: string;
 };
 
-export const getSitemapContents = cache(
-  async ({ limit = 5000, offset = 0 }: { limit?: number; offset?: number } = {}): Promise<SitemapContent[]> => {
-    return sql<SitemapContent[]>`
+const loadSitemapContents = unstable_cache(
+  async (limit: number, offset: number): Promise<SitemapContent[]> =>
+    sql<SitemapContent[]>`
       SELECT c."ContentSeo", cat."CatSeo", c."PublishDate",
              c."ModifiedDate", c."ContentImage", c."ContentTitle"
       FROM "Contents" c
@@ -346,8 +353,14 @@ export const getSitemapContents = cache(
         AND cat."IsActive" = true AND cat."IsDeleted" = false
       ORDER BY COALESCE(c."ModifiedDate", c."PublishDate") DESC
       LIMIT ${limit} OFFSET ${offset}
-    `;
-  }
+    `,
+  ["contents:sitemap"],
+  { revalidate: 300, tags: ["contents"] },
+);
+
+export const getSitemapContents = cache(
+  async ({ limit = 5000, offset = 0 }: { limit?: number; offset?: number } = {}): Promise<SitemapContent[]> =>
+    loadSitemapContents(limit, offset),
 );
 
 export const countSitemapContents = cache(async (): Promise<number> => {

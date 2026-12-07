@@ -40,20 +40,24 @@ export async function GET() {
   const now = new Date();
   const newsCutoff = now.getTime() - NEWS_WINDOW_MS;
 
-  // Listing pages change only when an article in them does.
-  const lastChanged = (rows: typeof contents) =>
-    rows.reduce<Date | null>((latest, c) => {
-      const changed = new Date(c.ModifiedDate ?? c.PublishDate);
-      return !latest || changed > latest ? changed : latest;
-    }, null);
-  const lastmodTag = (date: Date | null) =>
+  // Listing pages change only when an article in them does — compute latest
+  // per category in a single O(N) pass instead of filtering per category.
+  let latestOverall: Date | null = null;
+  const latestByCat = new Map<string, Date>();
+  for (const c of contents) {
+    const changed = new Date(c.ModifiedDate ?? c.PublishDate);
+    if (!latestOverall || changed > latestOverall) latestOverall = changed;
+    const prev = latestByCat.get(c.CatSeo);
+    if (!prev || changed > prev) latestByCat.set(c.CatSeo, changed);
+  }
+  const lastmodTag = (date: Date | null | undefined) =>
     date ? `\n    <lastmod>${toISO(date)}</lastmod>` : "";
 
   const parts: string[] = [];
 
   parts.push(
     `  <url>
-    <loc>${xmlEscape(base)}</loc>${lastmodTag(lastChanged(contents))}
+    <loc>${xmlEscape(base)}</loc>${lastmodTag(latestOverall)}
     <changefreq>hourly</changefreq>
     <priority>1.0</priority>
   </url>`,
@@ -62,9 +66,7 @@ export async function GET() {
   for (const c of categories) {
     parts.push(
       `  <url>
-    <loc>${xmlEscape(absoluteUrl(base, `/${c.CatSeo}`))}</loc>${lastmodTag(
-      lastChanged(contents.filter((item) => item.CatSeo === c.CatSeo)),
-    )}
+    <loc>${xmlEscape(absoluteUrl(base, `/${c.CatSeo}`))}</loc>${lastmodTag(latestByCat.get(c.CatSeo))}
     <changefreq>hourly</changefreq>
     <priority>0.8</priority>
   </url>`,

@@ -1,7 +1,7 @@
 import "server-only";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import sharp from "sharp";
+import sharp from "@/lib/sharp";
 
 const UPLOAD_ROOT = join(process.cwd(), "public", "Upload");
 
@@ -82,13 +82,13 @@ export async function downloadAndStoreImage(args: {
   const fullBuf = await base
     .clone()
     .resize({ width: args.maxWidth ?? 1600, withoutEnlargement: true })
-    .webp({ quality: args.quality ?? 82, effort: 6 })
+    .webp({ quality: args.quality ?? 82, effort: 3 })
     .toBuffer();
 
   const thumbBuf = await base
     .clone()
     .resize({ width: 600, withoutEnlargement: true })
-    .webp({ quality: 78, effort: 6 })
+    .webp({ quality: 78, effort: 3 })
     .toBuffer();
 
   await writeFile(join(dir, filename), fullBuf);

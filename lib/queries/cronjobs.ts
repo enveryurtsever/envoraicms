@@ -124,6 +124,23 @@ export async function updateCronJob(
   `;
 }
 
+export async function claimDueCronJob(
+  id: number,
+  nextRunAt: Date | null,
+  now: Date = new Date(),
+): Promise<boolean> {
+  const rows = await sql<{ CronID: number }[]>`
+    UPDATE "CronJobs" SET
+      "NextRunAt" = ${nextRunAt}
+    WHERE "CronID" = ${id}
+      AND "IsActive" = TRUE
+      AND "IsDeleted" = FALSE
+      AND ("NextRunAt" IS NULL OR "NextRunAt" <= ${now})
+    RETURNING "CronID"
+  `;
+  return rows.length > 0;
+}
+
 export async function markCronRun(
   id: number,
   status: CronJobStatus,
@@ -135,7 +152,7 @@ export async function markCronRun(
       "LastRunAt"      = NOW(),
       "LastRunStatus"  = ${status},
       "LastRunMessage" = ${message},
-      "NextRunAt"      = ${nextRunAt}
+      "NextRunAt"      = COALESCE(${nextRunAt}, "NextRunAt")
     WHERE "CronID" = ${id}
   `;
 }

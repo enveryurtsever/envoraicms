@@ -1,7 +1,7 @@
 import "server-only";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import sharp from "sharp";
+import sharp from "@/lib/sharp";
 
 const UPLOAD_ROOT = join(process.cwd(), "public", "Upload");
 const BUCKET = "author";
@@ -85,7 +85,7 @@ export async function fetchAndStoreAuthorAvatar(slug: string): Promise<string | 
     const out = await sharp(buf, { failOn: "none" })
       .rotate()
       .resize({ width: 256, height: 256, fit: "cover" })
-      .webp({ quality: 88, effort: 6 })
+      .webp({ quality: 88, effort: 3 })
       .toBuffer();
     await writeFile(join(dir, filename), out);
     return `/Upload/${BUCKET}/${filename}`;

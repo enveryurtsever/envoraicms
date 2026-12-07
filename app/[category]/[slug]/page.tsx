@@ -3,7 +3,6 @@ import Image from "next/image";
 import { SafeImage } from "@/components/SafeImage";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import DOMPurify from "isomorphic-dompurify";
 import { getCategoryBySlug } from "@/lib/queries/categories";
 import { getContentBySlug, getPopular, getRelated } from "@/lib/queries/contents";
 import { getSettings } from "@/lib/queries/settings";
@@ -55,9 +54,8 @@ export default async function ArticlePage({
   ]);
   const popular = popularRaw.filter((p) => p.ContentID !== content.ContentID).slice(0, 6);
   const source = parseSource(content.ContentSource);
-  const sanitized = content.ContentDetail
-    ? DOMPurify.sanitize(content.ContentDetail, { USE_PROFILES: { html: true } })
-    : "";
+  // Already sanitized once inside getContentBySlug's unstable_cache loader.
+  const sanitized = content.ContentDetail ?? "";
   const image = content.ContentImage || settings.CoverImage || "/Upload/default-cover.jpg";
   const canonical = absoluteUrl(settings.SiteUrl, `/${cat.CatSeo}/${content.ContentSeo}`);
   const minutes = readingMinutes(content.ContentDetail);

@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { unstable_cache } from "next/cache";
+import { safeUnstableCache } from "@/lib/cache";
 import { sql } from "@/lib/db";
 import type { Author } from "@/lib/types";
 import { generateRandomAuthor } from "@/lib/authors/random";
@@ -120,7 +121,7 @@ export async function getRandomAuthorForCategory(catId: number): Promise<Author 
   return any[0] ?? null;
 }
 
-const loadActiveAuthors = unstable_cache(
+const loadActiveAuthors = safeUnstableCache(
   async (): Promise<Author[]> =>
     sql<Author[]>`
       SELECT ${BASE_COLS} FROM "Authors"

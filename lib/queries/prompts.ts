@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
-import { unstable_cache, revalidateTag } from "next/cache";
+import { revalidateTag } from "next/cache";
+import { safeUnstableCache } from "@/lib/cache";
 import { sql } from "@/lib/db";
 import { DEFAULT_PROMPTS, type DefaultPrompt } from "@/lib/install/seeds";
 
@@ -13,7 +14,7 @@ export type PromptRow = {
   UpdatedAt: Date | null;
 };
 
-const loadAll = unstable_cache(
+const loadAll = safeUnstableCache(
   async (): Promise<PromptRow[]> =>
     sql<PromptRow[]>`
       SELECT "PromptID", "PromptKey", "Label", "Description", "Template", "UpdatedAt"
@@ -25,7 +26,7 @@ const loadAll = unstable_cache(
   { revalidate: 3600, tags: ["prompts"] },
 );
 
-const loadByKey = unstable_cache(
+const loadByKey = safeUnstableCache(
   async (key: string): Promise<PromptRow | null> => {
     const rows = await sql<PromptRow[]>`
       SELECT "PromptID", "PromptKey", "Label", "Description", "Template", "UpdatedAt"

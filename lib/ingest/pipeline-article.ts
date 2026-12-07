@@ -85,9 +85,10 @@ export async function runArticleJobTick(args: {
     0,
     typeof cfg.publishStaggerMinutes === "number" ? cfg.publishStaggerMinutes : 15,
   );
-  // Safety net so a backlog can't hang one tick forever.
+  // Cap per-tick expansion so a large backlog drains steadily across 60s
+  // ticks without spiking CPU/RAM or holding the worker for minutes.
   const [drafts, pickAuthor] = await Promise.all([
-    listPendingArticleDrafts({ cronId: job.CronID, limit: 50 }),
+    listPendingArticleDrafts({ cronId: job.CronID, limit: 3 }),
     buildAuthorPicker(),
   ]);
 

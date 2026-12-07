@@ -21,22 +21,25 @@ async function findDuplicateCandidates(
       AND "ContentTitle" IS NOT NULL
       AND "CreatedDate" >= NOW() - (${windowDays} || ' days')::interval
     ORDER BY "CreatedDate" DESC
-    LIMIT 5000
+    LIMIT 500
   `;
   const titleTokens = tokenize(title);
-  const allTokens = tokenize(`${title} ${keywords}`);
-  return rows
-    .map((row) => ({
-      ContentID: row.ContentID,
-      ContentTitle: row.ContentTitle,
-      score: Math.max(
-        similarity(titleTokens, tokenize(row.ContentTitle)),
-        similarity(allTokens, tokenize(`${row.ContentTitle} ${row.ContentKeywords ?? ""}`)),
-      ),
-    }))
-    .filter((row) => row.score >= POSSIBLE_DUPLICATE)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 5);
+  const allTokens = keywords ? tokenize(`${title} ${keywords}`) : titleTokens;
+  const matches: DuplicateCandidate[] = [];
+  for (const row of rows) {
+    const rowTitleTokens = tokenize(row.ContentTitle);
+    let score = similarity(titleTokens, rowTitleTokens);
+    if (row.ContentKeywords) {
+      const kwTokens = tokenize(row.ContentKeywords);
+      for (const token of kwTokens) rowTitleTokens.add(token);
+      const combined = similarity(allTokens, rowTitleTokens);
+      if (combined > score) score = combined;
+    }
+    if (score >= POSSIBLE_DUPLICATE) {
+      matches.push({ ContentID: row.ContentID, ContentTitle: row.ContentTitle, score });
+    }
+  }
+  return matches.sort((a, b) => b.score - a.score).slice(0, 5);
 }
 
 /** Loads what the publishing checks need and runs them. */

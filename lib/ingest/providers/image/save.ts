@@ -1,7 +1,7 @@
 import "server-only";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import sharp from "sharp";
+import sharp from "@/lib/sharp";
 
 const PROJECT_ROOT = process.cwd();
 const CONTENT_DIR = join(PROJECT_ROOT, "public", "Upload", "content");
@@ -11,7 +11,7 @@ const MAX_WIDTH = 1280;
 const THUMB_WIDTH = 600;
 const FULL_QUALITY = 82;
 const THUMB_QUALITY = 78;
-const ENCODE_EFFORT = 6;
+const ENCODE_EFFORT = 3;
 
 export async function saveContentImage(buf: Buffer, slug: string): Promise<string> {
   await mkdir(CONTENT_DIR, { recursive: true });
