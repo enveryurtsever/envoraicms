@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { NextResponse, type NextRequest } from "next/server";
 import { isBlockedHeadlessOrBot } from "@/lib/security/bot-guard";
 import { checkIpGuard, isBackgroundFetch, resolveClientIp } from "@/lib/security/ip-guard";
@@ -16,10 +18,12 @@ const COOKIE_NAME = "envoraicms_admin";
 
 const SITE_ORIGIN = process.env.SITE_URL ? stripWww(process.env.SITE_URL) : null;
 
+const PUBLIC_DIR = join(process.cwd(), "public");
+
 // Known root-level routes that contain a dot in their path. Any other
 // root-level file-like request (e.g. /apple-touch-icon.png, /wp-login.php)
-// cannot match a category slug; returning a fast 404 here keeps bots and
-// browsers from triggering full React SSR + DB queries via /[category].
+// that does NOT exist on disk in public/ cannot match a category slug;
+// returning a fast 404 here keeps bots from triggering React SSR + DB queries.
 const ALLOWED_DOT_ROUTES = new Set([
   "/robots.txt",
   "/sitemap.xml",
@@ -27,6 +31,7 @@ const ALLOWED_DOT_ROUTES = new Set([
   "/ads.txt",
   "/llms.txt",
   "/favicon.ico",
+  "/admin-logo.png",
 ]);
 
 export function middleware(req: NextRequest) {
@@ -34,7 +39,8 @@ export function middleware(req: NextRequest) {
 
   if (
     !ALLOWED_DOT_ROUTES.has(pathname) &&
-    /^\/[^/]+\.[a-z0-9]{1,8}$/i.test(pathname)
+    /^\/[^/]+\.[a-z0-9]{1,8}$/i.test(pathname) &&
+    !existsSync(join(PUBLIC_DIR, pathname.slice(1)))
   ) {
     return new NextResponse(null, {
       status: 404,
@@ -125,7 +131,7 @@ export const config = {
     // `google[a-z0-9]+\.html` carve-out keeps Search Console / Indexing API
     // ownership-verification files (served from public/) from colliding
     // with the dynamic root route.
-    "/((?!_next/|favicon.ico|Upload/|Content/|api/|google[a-z0-9]+\\.html).*)",
+    "/((?!_next/|favicon.ico|admin-logo.png|Upload/|Content/|api/|google[a-z0-9]+\\.html).*)",
     "/admin/:path*",
   ],
 };
