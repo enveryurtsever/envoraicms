@@ -227,6 +227,7 @@ export default async function ArticlePage({
               <Link
                 key={tag}
                 href={`/search/${toSearchSlug(tag)}`}
+                rel="nofollow"
                 className="rounded-full border border-neutral-200 px-3 py-1 text-xs text-neutral-700 transition hover:border-brand hover:text-brand dark:border-neutral-700 dark:text-neutral-300"
               >
                 {tag}

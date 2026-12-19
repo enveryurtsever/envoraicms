@@ -26,8 +26,15 @@ function xmlEscape(s: string): string {
 
 // Google News only ingests entries published within the last 48 hours.
 const NEWS_WINDOW_MS = 48 * 60 * 60 * 1000;
+// Process-level XML cache (10 min TTL) + single-flight deduplication.
+// Bypasses Next.js unstable_cache's 2 MB item cap so large sitemaps never
+// rebuild on every bot request.
+const SITEMAP_TTL_MS = 10 * 60 * 1000;
 
-export async function GET() {
+let cachedXml: { body: string; expiresAt: number } | null = null;
+let inFlight: Promise<string> | null = null;
+
+async function buildSitemapXml(): Promise<string> {
   const [settings, categories, contents] = await Promise.all([
     getSettings(),
     getHeaderCategories(),
@@ -107,12 +114,32 @@ ${imageBlock}${newsBlock}  </url>`,
     );
   }
 
-  const body = `<?xml version="1.0" encoding="UTF-8"?>
+  return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
         xmlns:news="http://www.google.com/schemas/sitemap-news/0.9"
         xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
 ${parts.join("\n")}
 </urlset>`;
+}
+
+export async function GET() {
+  const now = Date.now();
+  let body: string;
+  if (cachedXml && cachedXml.expiresAt > now) {
+    body = cachedXml.body;
+  } else {
+    if (!inFlight) {
+      inFlight = buildSitemapXml()
+        .then((xml) => {
+          cachedXml = { body: xml, expiresAt: Date.now() + SITEMAP_TTL_MS };
+          return xml;
+        })
+        .finally(() => {
+          inFlight = null;
+        });
+    }
+    body = await inFlight;
+  }
 
   return new Response(body, {
     headers: {

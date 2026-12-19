@@ -54,27 +54,38 @@ export const getLatest = cache(
   )
 );
 
-export const getLatestExcluding = cache(
-  async (excludeIds: number[], limit = 20): Promise<ContentListItem[]> => {
-    const excl = excludeIds.length > 0 ? excludeIds : [0];
+const loadLatestExcluding = unstable_cache(
+  async (excludeKey: string, limit: number): Promise<ContentListItem[]> => {
+    const excl = excludeKey
+      ? excludeKey.split(",").map(Number).filter(Number.isFinite)
+      : [0];
+    const safeExcl = excl.length > 0 ? excl : [0];
     return sql<ContentListItem[]>`
       SELECT ${LIST_COLS}
       ${LIST_JOIN}
-        AND c."ContentID" <> ALL(${excl}::int[])
+        AND c."ContentID" <> ALL(${safeExcl}::int[])
       ORDER BY c."PublishDate" DESC
       LIMIT ${limit}
     `;
-  }
+  },
+  ["contents:latest-excl"],
+  { revalidate: 60, tags: ["contents"] },
 );
 
-// One query → N per category, newest-first, skipping any ContentID already
-// rendered above. LATERAL keeps it at O(categories) index lookups.
-export const getPerCategoryLatest = cache(
+export const getLatestExcluding = cache(
+  async (excludeIds: number[], limit = 20): Promise<ContentListItem[]> =>
+    loadLatestExcluding(excludeIds.join(","), limit),
+);
+
+const loadPerCategoryLatest = unstable_cache(
   async (
-    perCat = 3,
-    excludeIds: number[] = []
+    perCat: number,
+    excludeKey: string,
   ): Promise<Array<{ CatID: number; CatName: string; CatSeo: string; items: ContentListItem[] }>> => {
-    const excl = excludeIds.length > 0 ? excludeIds : [0];
+    const excl = excludeKey
+      ? excludeKey.split(",").map(Number).filter(Number.isFinite)
+      : [0];
+    const safeExcl = excl.length > 0 ? excl : [0];
     const rows = await sql<
       (ContentListItem & { _CatID: number; _CatNumber: number | null })[]
     >`
@@ -91,7 +102,7 @@ export const getPerCategoryLatest = cache(
         WHERE c."FK_CatID" = cat."CatID"
           AND c."IsActive" = true AND c."IsDeleted" = false
           AND c."PublishDate" <= NOW()
-          AND c."ContentID" <> ALL(${excl}::int[])
+          AND c."ContentID" <> ALL(${safeExcl}::int[])
         ORDER BY c."PublishDate" DESC
         LIMIT ${perCat}
       ) c
@@ -123,7 +134,19 @@ export const getPerCategoryLatest = cache(
       });
     }
     return [...groups.values()];
-  }
+  },
+  ["contents:per-category-latest"],
+  { revalidate: 60, tags: ["contents"] },
+);
+
+// One query → N per category, newest-first, skipping any ContentID already
+// rendered above. LATERAL keeps it at O(categories) index lookups.
+export const getPerCategoryLatest = cache(
+  async (
+    perCat = 3,
+    excludeIds: number[] = []
+  ): Promise<Array<{ CatID: number; CatName: string; CatSeo: string; items: ContentListItem[] }>> =>
+    loadPerCategoryLatest(perCat, excludeIds.join(",")),
 );
 
 export const listByAuthorId = cache(
@@ -253,30 +276,28 @@ export const getContentBySlug = cache(
   }
 );
 
-export const getRelated = cache(
-  async (catId: number, excludeId: number, limit = 4): Promise<ContentListItem[]> => {
-    return sql<ContentListItem[]>`
+const loadRelated = unstable_cache(
+  async (catId: number, excludeId: number, limit: number): Promise<ContentListItem[]> =>
+    sql<ContentListItem[]>`
       SELECT ${LIST_COLS}
       ${LIST_JOIN}
         AND c."FK_CatID" = ${catId}
         AND c."ContentID" <> ${excludeId}
       ORDER BY c."PublishDate" DESC
       LIMIT ${limit}
-    `;
-  }
+    `,
+  ["contents:related"],
+  { revalidate: 300, tags: ["contents"] },
 );
 
-export const searchContents = cache(
-  async (q: string, { limit = 24, offset = 0 }: { limit?: number; offset?: number } = {}) => {
-    // /search/ URLs are hyphenated slugs ("aging-research") — turn dashes into
-    // spaces so the user's intent reaches websearch_to_tsquery as separate terms.
-    const normalized = q.includes("-") && !q.includes(" ")
-      ? q.replace(/-/g, " ")
-      : q;
-    // Backed by idx_contents_fts (GIN tsvector). websearch_to_tsquery accepts
-    // user-style input ("foo bar", quoted phrases, OR) without throwing on
-    // punctuation, unlike to_tsquery.
-    return sql<ContentListItem[]>`
+export const getRelated = cache(
+  async (catId: number, excludeId: number, limit = 4): Promise<ContentListItem[]> =>
+    loadRelated(catId, excludeId, limit),
+);
+
+const loadSearchContents = unstable_cache(
+  async (normalized: string, limit: number, offset: number): Promise<ContentListItem[]> =>
+    sql<ContentListItem[]>`
       SELECT ${LIST_COLS}
       ${LIST_JOIN}
         AND to_tsvector(
@@ -297,8 +318,20 @@ export const searchContents = cache(
         ) DESC,
         c."PublishDate" DESC
       LIMIT ${limit} OFFSET ${offset}
-    `;
-  }
+    `,
+  ["contents:search"],
+  { revalidate: 300, tags: ["contents"] },
+);
+
+export const searchContents = cache(
+  async (q: string, { limit = 24, offset = 0 }: { limit?: number; offset?: number } = {}) => {
+    // /search/ URLs are hyphenated slugs ("aging-research") — turn dashes into
+    // spaces so the user's intent reaches websearch_to_tsquery as separate terms.
+    const normalized = (
+      q.includes("-") && !q.includes(" ") ? q.replace(/-/g, " ") : q
+    ).toLowerCase();
+    return loadSearchContents(normalized, limit, offset);
+  },
 );
 
 export const getTopTags = cache(
@@ -341,8 +374,11 @@ export type SitemapContent = {
   ContentTitle: string;
 };
 
-const loadSitemapContents = unstable_cache(
-  async (limit: number, offset: number): Promise<SitemapContent[]> =>
+// Intentionally NOT wrapped in unstable_cache: large sites exceed Next.js's
+// 2 MB data-cache item cap, which silently rejects caching on every call.
+// app/sitemap.xml/route.ts caches the rendered XML string in memory instead.
+export const getSitemapContents = cache(
+  async ({ limit = 5000, offset = 0 }: { limit?: number; offset?: number } = {}): Promise<SitemapContent[]> =>
     sql<SitemapContent[]>`
       SELECT c."ContentSeo", cat."CatSeo", c."PublishDate",
              c."ModifiedDate", c."ContentImage", c."ContentTitle"
@@ -354,13 +390,6 @@ const loadSitemapContents = unstable_cache(
       ORDER BY COALESCE(c."ModifiedDate", c."PublishDate") DESC
       LIMIT ${limit} OFFSET ${offset}
     `,
-  ["contents:sitemap"],
-  { revalidate: 300, tags: ["contents"] },
-);
-
-export const getSitemapContents = cache(
-  async ({ limit = 5000, offset = 0 }: { limit?: number; offset?: number } = {}): Promise<SitemapContent[]> =>
-    loadSitemapContents(limit, offset),
 );
 
 export const countSitemapContents = cache(async (): Promise<number> => {

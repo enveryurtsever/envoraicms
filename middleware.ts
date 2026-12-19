@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { isBlockedHeadlessOrBot } from "@/lib/security/bot-guard";
 import { checkIpGuard, isBackgroundFetch, resolveClientIp } from "@/lib/security/ip-guard";
 import { matchUrlRule } from "@/lib/security/url-rules";
 import { stripWww } from "@/lib/site-url";
@@ -44,6 +45,18 @@ export function middleware(req: NextRequest) {
   const isAdmin = pathname.startsWith("/admin");
   const isLogin = pathname === "/admin/login" || pathname.startsWith("/admin/login/");
   const hasCookie = req.cookies.has(COOKIE_NAME);
+
+  // Block headless browsers & non-search scrapers before SSR/DB, keeping
+  // search engine bots and signed-in admins unaffected.
+  if (!(isAdmin && hasCookie) && isBlockedHeadlessOrBot(req.headers, pathname)) {
+    return new NextResponse("Forbidden", {
+      status: 403,
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
+    });
+  }
 
   // Signed-in admins skip the guard so a ban on a shared IP can't lock them
   // out of the panel. A forged cookie only reaches the DB session check.
